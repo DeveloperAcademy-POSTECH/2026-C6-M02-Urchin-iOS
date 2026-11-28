@@ -115,7 +115,7 @@ private extension HomeView {
                         walkProgress: store.walkProgress
                     )
                 }
-                .transition(.move(edge: .leading))
+                .transition(.move(edge: .trailing))
             case .plobbing:
                 sceneLayer(backdrop: .homeSceneSky) {
                     PlobbingSceneView(
@@ -125,7 +125,7 @@ private extension HomeView {
                         walkProgress: store.walkProgress
                     )
                 }
-                .transition(.move(edge: .trailing))
+                .transition(.move(edge: .leading))
             }
 
             if store.isCelebrationVisible, let status = store.status {
@@ -140,7 +140,8 @@ private extension HomeView {
                 totalTrashCount: store.board?.totalTrashCount ?? 0,
                 isGoalFinished: store.isGoalFinished,
                 isAtDay: store.walkProgress == store.walkProgress.rounded(),
-                onTrashSummaryTapped: { store.send(.trashSummaryButtonTapped, transaction: Self.noAnimation) }
+                onTrashSummaryTapped: { store.send(.trashSummaryButtonTapped, transaction: Self.noAnimation) },
+                showsCountChipBriefly: true
             )
             .padding(.top, max(visibleCardHeight, cardHeight))
             .animation(.easeInOut(duration: 0.25), value: visibleCardHeight)
@@ -250,7 +251,7 @@ private extension HomeView {
     }
 }
 
-// MARK: - 공통 목표
+// MARK: - 공동 목표
 
 private extension HomeView {
     
@@ -316,7 +317,7 @@ private extension HomeView {
 
 private extension HomeView {
     
-    static let tabs: [RecordType] = [.plogging, .plobbing]
+    static let tabs: [RecordType] = [.plobbing, .plogging]
     static let tabSwipeThreshold: CGFloat = 60
     
     static var noAnimation: Transaction {

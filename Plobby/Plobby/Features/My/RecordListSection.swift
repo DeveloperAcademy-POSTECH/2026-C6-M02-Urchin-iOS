@@ -17,9 +17,10 @@ struct RecordListSection<EmptyContent: View>: View {
     let onRecordTapped: (RecordSummary.ID) -> Void
     let onMoreTapped: ((RecordSummary) -> Void)?
     let menuRecordID: RecordSummary.ID?
+    /// 기록을 처음 불러오는 중이에요. 이때는 "0개"와 빈 목록 안내 대신 로딩 표시를 보여줘요.
+    let isLoading: Bool
     let emptyContent: EmptyContent
 
-    private static var recentDayCount: Int { 7 }
     private static var imageSize: CGFloat { 108 }
 
     init(
@@ -29,6 +30,7 @@ struct RecordListSection<EmptyContent: View>: View {
         onRecordTapped: @escaping (RecordSummary.ID) -> Void,
         onMoreTapped: ((RecordSummary) -> Void)? = nil,
         menuRecordID: RecordSummary.ID? = nil,
+        isLoading: Bool = false,
         @ViewBuilder emptyContent: () -> EmptyContent
     ) {
         self.records = records
@@ -37,6 +39,7 @@ struct RecordListSection<EmptyContent: View>: View {
         self.onRecordTapped = onRecordTapped
         self.onMoreTapped = onMoreTapped
         self.menuRecordID = menuRecordID
+        self.isLoading = isLoading
         self.emptyContent = emptyContent()
     }
 
@@ -52,12 +55,16 @@ struct RecordListSection<EmptyContent: View>: View {
             filterChips
                 .padding(.top, 12.scaled)
 
-            Text("\(records.count)개")
+            Text(isLoading ? "-" : "\(records.count)개")
                 .plobbyFont(.metadata)
                 .foregroundStyle(Color(.gray600))
                 .padding(.top, 16.scaled)
 
-            if records.isEmpty {
+            if isLoading {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+                    .padding(.vertical, 40.scaled)
+            } else if records.isEmpty {
                 emptyContent
                     .frame(maxWidth: .infinity)
                     .padding(.vertical, 40.scaled)
@@ -130,8 +137,7 @@ extension RecordListSection {
                         RecordMoreButton(isMenuPresented: menuRecordID == record.id) {
                             onMoreTapped(record)
                         }
-                        .padding(.top, (16 - RecordMoreButton.tapInset).scaled)
-                        .padding(.trailing, (Self.imageSize + RecordMoreButton.imageSpacing).scaled)
+                        .padding(.top, 16.scaled)
                     }
                 }
 
@@ -150,7 +156,7 @@ extension RecordListSection {
                     .foregroundStyle(Color(.textPrimary))
                     .lineLimit(1)
 
-                recordDate(record.createdAt)
+                Text(record.createdAt.recordDateText)
                     .plobbyFont(.metadata)
                     .foregroundStyle(Color(.gray600))
                     .padding(.top, 6.scaled)
@@ -166,9 +172,8 @@ extension RecordListSection {
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(.trailing, onMoreTapped == nil ? 0 : RecordMoreButton.width.scaled)
 
-            AsyncImage(url: record.coverPhotoURL) { image in
+            CachedImage(url: record.coverPhotoURL) { image in
                 image
                     .resizable()
                     .scaledToFill()
@@ -183,24 +188,6 @@ extension RecordListSection {
     }
 }
 
-// MARK: - Format
-
-extension RecordListSection {
-
-    private func recordDate(_ date: Date) -> Text {
-        let recentLimit = Calendar.current.date(byAdding: .day, value: -Self.recentDayCount, to: .now) ?? .now
-        let dateFormat = Date.VerbatimFormatStyle(
-            format: "\(year: .defaultDigits).\(month: .twoDigits).\(day: .twoDigits)",
-            timeZone: .current,
-            calendar: .current
-        )
-
-        return date > recentLimit
-            ? Text(date, format: .relative(presentation: .numeric))
-            : Text(date, format: dateFormat)
-    }
-}
-
 // MARK: - RecordMoreButton
 
 struct RecordMoreButton: View {
@@ -212,17 +199,22 @@ struct RecordMoreButton: View {
     static var imageSpacing: CGFloat { 32 }
     static var height: CGFloat { PlobbyTypography.actionLabel.lineHeight }
     static var tapSize: CGFloat { 44 }
-    /// 터치 영역이 아이콘보다 위아래로 넓어진 만큼이에요. 위치를 잡을 때 이만큼 올려요.
-    static var tapInset: CGFloat { (tapSize - height) / 2 }
+    /// 사진 오른쪽 위 모서리에서 아이콘까지의 거리예요.
+    static var imageInset: CGSize { CGSize(width: 12, height: 4) }
 
+    /// 사진의 오른쪽 위 모서리에 맞춰 두면, 아이콘이 사진 안쪽에 흰색으로 보여요.
     var body: some View {
-        Button(action: action) {
+        Button {
+            action()
+        } label: {
             Image(systemName: "ellipsis")
                 .font(.system(size: 13.scaled, weight: .semibold))
-                .foregroundStyle(Color(.gray600))
+                .foregroundStyle(Color(.gray0))
                 .frame(width: Self.width.scaled, height: Self.height.scaled, alignment: .trailing)
                 .plobbyDropdownAnchor(isPresented: isMenuPresented)
-                .frame(width: Self.tapSize.scaled, height: Self.tapSize.scaled, alignment: .trailing)
+                .padding(.top, Self.imageInset.height.scaled)
+                .padding(.trailing, Self.imageInset.width.scaled)
+                .frame(width: Self.tapSize.scaled, height: Self.tapSize.scaled, alignment: .topTrailing)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

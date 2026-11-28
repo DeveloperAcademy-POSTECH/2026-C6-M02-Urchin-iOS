@@ -61,6 +61,9 @@ struct MapView: View {
             SearchBeachView(store: store)
         case let .recordDetail(store):
             RecordDetailView(store: store)
+        case .my:
+            // `MainTabView`에서 그려요.
+            EmptyView()
         }
     }
 }
@@ -155,7 +158,7 @@ private extension MapView {
                     .font(.system(size: 17.scaled, weight: .medium))
                     .foregroundStyle(Color(.textSecondary))
             } content: {
-                Text(SearchBarPlaceholder.beachOrResort)
+                Text("해변·해수욕장 이름으로 검색")
             }
             .shadow(color: .black.opacity(0.08), radius: 8, y: 2)
         }

@@ -126,12 +126,12 @@ private extension CollectionCardView {
                 .frame(width: 80.scaled, height: 80.scaled)
                 .padding(.bottom, 20.scaled)
 
-            Text("아직 수거 기록이 없어요")
+            Text("아직 주운 \(store.category.name)\(store.category.name.subjectParticle) 없어요")
                 .plobbyFont(.heading)
                 .foregroundStyle(Color(.gray0))
                 .padding(.bottom, 8.scaled)
 
-            Text("\(store.category.name)\(store.category.name.objectParticle) 수거한 활동을 기록하면\n이 카드에 차곡차곡 쌓여요.")
+            Text("\(store.category.name)\(store.category.name.objectParticle) 줍고 기록을 남기면\n이 카드에 차곡차곡 쌓여요")
                 .plobbyFont(.label)
                 .foregroundStyle(Color(.textDisabled))
         }
@@ -243,7 +243,7 @@ private extension CollectionCardView {
             transaction.disablesAnimations = true
             store.send(.recordButtonTapped, transaction: transaction)
         } label: {
-            Label("활동 기록하기", systemImage: "plus")
+            Label("기록하기", systemImage: "plus")
                 .plobbyFont(.label)
                 .foregroundStyle(Color(.gray0))
                 .frame(width: 128.scaled, height: 36.scaled)
@@ -268,23 +268,28 @@ private extension CollectionCardView {
 
     var guestFront: some View {
         guestFace(
-            title: "바다에서 주운 것들이\n내 컬렉션에 쌓여요",
+            title: "주운 쓰레기가\n종류별로 컬렉션에 쌓여요",
             image: Image(store.category.collectionIllustrationName(isEmpty: false)),
             imageWidth: 220,
-            description: "수거한 \(store.category.name)\(store.category.name.objectParticle) 기록해\n\(store.category.name) 컬렉션을 채워보세요"
+            description: "\(store.category.name)\(store.category.name.objectParticle) 줍고 첫 기록을 남겨보세요"
         )
     }
 
     var guestBack: some View {
         guestFace(
-            title: "수거기록을 남기면\n확인할 수 있어요",
+            title: "기록을 남기면 확인할 수 있어요",
             image: Image(.collectionCardGuestLocked),
             imageWidth: 181.5,
-            description: "로그인하고 \(store.category.name)\n수거 기록을 남겨보세요"
+            description: "\(store.category.name)\(store.category.name.objectParticle) 줍고 첫 기록을 남겨보세요"
         )
     }
 
-    func guestFace(title: String, image: Image, imageWidth: CGFloat, description: String) -> some View {
+    func guestFace(
+        title: String,
+        image: Image,
+        imageWidth: CGFloat,
+        description: String
+    ) -> some View {
         cardFace(
             VStack(spacing: 0) {
                 header
@@ -318,7 +323,6 @@ private extension CollectionCardView {
         )
     }
 
-    /// 비회원 탭은 화면에서 가로채 로그인 시트로 이어져요.
     var loginButton: some View {
         Button {
             store.send(.recordButtonTapped)

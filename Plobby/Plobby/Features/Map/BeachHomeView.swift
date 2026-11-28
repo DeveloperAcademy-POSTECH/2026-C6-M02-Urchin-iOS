@@ -53,6 +53,9 @@ struct BeachHomeView: View {
             await store.send(.task).finish()
         }
         .plobbyAlert(store: store, state: \.alert, action: \.alert)
+        .navigationDestination(item: $store.scope(state: \.userHome, action: \.userHome)) { store in
+            UserHomeView(store: store)
+        }
     }
 }
 
@@ -195,7 +198,7 @@ private extension BeachHomeView {
                 .padding(.vertical, 40)
 
         case .empty:
-            message("아직 활동 기록이 없어요")
+            message(store.filter == .all ? "아직 활동 기록이 없어요" : "선택한 활동의 기록이 아직 없어요")
 
         case .failed:
             message("기록을 불러오지 못했어요")
@@ -206,9 +209,7 @@ private extension BeachHomeView {
                     recordRow(record)
 
                     if record.id != store.visibleRecords.last?.id {
-                        Rectangle()
-                            .fill(Color(.gray200))
-                            .frame(height: 1)
+                        Divider()
                     }
                 }
             }
@@ -233,30 +234,22 @@ private extension BeachHomeView {
         }
     }
 
+    /// 마이의 기록 목록(`RecordListSection`)과 같은 형태예요. 다른 사람 기록도 섞여 있어서 작성자를 함께 보여줘요.
     func recordRow(_ record: BeachRecord) -> some View {
         Button {
             store.send(.recordTapped(record))
         } label: {
-            HStack(alignment: .top, spacing: 16) {
-                AsyncImage(url: record.coverPhotoURL) { image in
-                    image
-                        .resizable()
-                        .scaledToFill()
-                } placeholder: {
-                    Color(.gray50)
-                }
-                .frame(width: 108, height: 108)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: 32) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(record.title)
-                        .plobbyFont(.cardTitle)
+                        .plobbyFont(.actionLabel)
                         .foregroundStyle(Color(.textPrimary))
                         .lineLimit(1)
 
-                    Text(record.startedAt.formatted(Self.dateStyle))
-                        .plobbyFont(.helper)
-                        .foregroundStyle(Color(.textSecondary))
+                    Text(record.startedAt.recordDateText)
+                        .plobbyFont(.metadata)
+                        .foregroundStyle(Color(.gray600))
+                        .padding(.top, 6)
 
                     Spacer(minLength: 0)
 
@@ -268,23 +261,30 @@ private extension BeachHomeView {
                             .foregroundStyle(Color(.textSecondary))
                             .lineLimit(1)
 
-                        Spacer(minLength: 0)
-
                         if record.likeCount > 0 {
                             HStack(spacing: 2) {
                                 Image(systemName: "heart")
-                                    .font(.system(size: 11))
-
                                 Text("\(record.likeCount)")
-                                    .plobbyFont(.metadata)
                             }
-                            .foregroundStyle(Color(.textSecondary))
+                            .plobbyFont(.metadata)
+                            .foregroundStyle(Color(.gray600))
                         }
                     }
                 }
-                .frame(height: 108)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+                CachedImage(url: record.coverPhotoURL) { image in
+                    image
+                        .resizable()
+                        .scaledToFill()
+                } placeholder: {
+                    Color(.gray50)
+                }
+                .frame(width: 108, height: 108)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
             }
-            .padding(.vertical, 24)
+            .frame(height: 108)
+            .padding(.vertical, 16)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -297,12 +297,6 @@ private extension BeachHomeView {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 40)
     }
-
-    static let dateStyle = Date.VerbatimFormatStyle(
-        format: "\(year: .defaultDigits).\(month: .twoDigits).\(day: .twoDigits)",
-        timeZone: .current,
-        calendar: .current
-    )
 }
 
 // MARK: - 해변을 지키는 사람들
@@ -312,8 +306,6 @@ private extension BeachHomeView {
     @ViewBuilder
     func guardianSection(bottomInset: CGFloat) -> some View {
         if case let .loaded(summary) = store.summary, !summary.guardians.isEmpty {
-            let guardians = summary.guardians.prefix(BeachHomeFeature.guardianLimit)
-
             VStack(spacing: 24) {
                 VStack(spacing: 4) {
                     Image(systemName: "eyes")
@@ -326,16 +318,15 @@ private extension BeachHomeView {
                 }
 
                 FlowLayout(spacing: 8) {
-                    ForEach(guardians) { guardian in
+                    ForEach(summary.guardians) { guardian in
                         guardianChip(
                             nickname: guardian.isBlocked ? "차단한 회원" : guardian.nickname,
                             url: guardian.profileImageURL,
                             isBlocked: guardian.isBlocked
                         )
-                    }
-
-                    if summary.guardians.count > guardians.count {
-                        guardianChip(nickname: "외", url: nil, isBlocked: false)
+                        .onTapGesture {
+                            store.send(.guardianChipTapped(guardian))
+                        }
                     }
                 }
             }
@@ -381,7 +372,6 @@ private extension BeachHomeView {
         }
     }
 
-    /// 차단한 회원은 홈의 함께한 사람처럼 프로필 사진 대신 차단 표시를 보여줘요.
     var blockedAvatar: some View {
         Image(systemName: "nosign")
             .font(.system(size: 12, weight: .medium))
@@ -399,7 +389,7 @@ private struct ProfileAvatar: View {
     let size: CGFloat
 
     var body: some View {
-        AsyncImage(url: url) { image in
+        CachedImage(url: url) { image in
             image
                 .resizable()
                 .scaledToFill()

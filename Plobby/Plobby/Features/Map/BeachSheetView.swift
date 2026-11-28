@@ -39,9 +39,12 @@ struct BeachSheetView: View {
                         .padding(.horizontal, 20.scaled)
                         .padding(.bottom, 20.scaled)
 
-                    homeButton
-                        .padding(.horizontal, 20.scaled)
-                        .padding(.bottom, 8.scaled)
+                    HStack(spacing: 12.scaled) {
+                        homeButton
+                        recordButton
+                    }
+                    .padding(.horizontal, 20.scaled)
+                    .padding(.bottom, 8.scaled)
 
                     photos
                 }
@@ -120,7 +123,7 @@ private extension BeachSheetView {
     var stats: some View {
         let text: String = switch store.content {
         case .loading, .empty: ""
-        case let .received(summary): "정화활동 \(summary.recordCount)회 • 참여자 \(summary.participantCount)명"
+        case let .received(summary): "정화 활동 \(summary.recordCount)회 · 참여자 \(summary.participantCount)명"
         case .failed: "정보를 불러오지 못했어요"
         }
 
@@ -131,14 +134,9 @@ private extension BeachSheetView {
 
     var emptyContent: some View {
         VStack(spacing: 8) {
-            Text("활동 기록을 등록해보세요")
+            Text("이 해변에는 아직 활동 기록이 없어요")
                 .plobbyFont(.cardTitle)
                 .foregroundStyle(Color(.textPrimary))
-
-            Text("해당 바다에 아직 기록이 없어요.\n첫 플로거가 되어주세요.")
-                .plobbyFont(.notification)
-                .foregroundStyle(Color(.textTertiary))
-                .multilineTextAlignment(.center)
 
             Button {
                 store.send(.recordStartTapped, transaction: store.isMember ? Self.noAnimation : Transaction())
@@ -147,7 +145,7 @@ private extension BeachSheetView {
                     Image(systemName: "doc.text.fill")
                         .font(.system(size: 15))
 
-                    Text("활동 기록하기")
+                    Text("기록하기")
                         .plobbyFont(.actionLabel)
                 }
                 .foregroundStyle(Color(.green600))
@@ -164,20 +162,34 @@ private extension BeachSheetView {
     }
 
     var homeButton: some View {
-        Button {
+        actionButton(systemName: "newspaper.fill", title: "기록 보기") {
             store.send(.homeTapped)
+        }
+    }
+
+    var recordButton: some View {
+        actionButton(systemName: "plus", title: "기록하기") {
+            store.send(.recordStartTapped, transaction: store.isMember ? Self.noAnimation : Transaction())
+        }
+    }
+
+    func actionButton(systemName: String, title: String, action: @escaping () -> Void) -> some View {
+        Button {
+            action()
         } label: {
             HStack(spacing: 4.scaled) {
-                Image(systemName: "newspaper.fill")
-                    .font(.system(size: 14.scaled))
+                Image(systemName: systemName)
+                    .font(.system(size: 14.scaled, weight: .semibold))
                     .frame(width: 20.scaled, height: 20.scaled)
 
-                Text("기록 보기")
+                Text(title)
                     .plobbyFont(.actionLabel)
             }
+            .frame(height: 20.scaled)
             .foregroundStyle(Color(.gray0))
-            .padding(.horizontal, 16.scaled)
-            .frame(height: 36.scaled)
+            .padding(.leading, 14.scaled)
+            .padding(.trailing, 16.scaled)
+            .padding(.vertical, 10.scaled)
             .background(Color(.green600), in: RoundedRectangle(cornerRadius: 8.scaled))
         }
         .buttonStyle(.plain)
@@ -191,19 +203,26 @@ private extension BeachSheetView {
                 .frame(maxWidth: .infinity)
                 .frame(height: Self.photoSize.scaled)
 
-        case let .received(summary) where !summary.photoURLs.isEmpty:
+        case let .received(summary) where !summary.photos.isEmpty:
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8.scaled) {
-                    ForEach(summary.photoURLs, id: \.self) { url in
-                        AsyncImage(url: url) { image in
-                            image
-                                .resizable()
-                                .scaledToFill()
-                        } placeholder: {
-                            Color(.gray50)
+                    ForEach(summary.photos) { photo in
+                        Button {
+                            store.send(.photoTapped(recordID: photo.recordID))
+                        } label: {
+                            CachedImage(url: photo.url) { image in
+                                image
+                                    .resizable()
+                                    .scaledToFill()
+                            } placeholder: {
+                                Color(.gray50)
+                            }
+                            .frame(width: Self.photoSize.scaled, height: Self.photoSize.scaled)
+                            .clipShape(RoundedRectangle(cornerRadius: 12.scaled))
+                            .contentShape(RoundedRectangle(cornerRadius: 12.scaled))
                         }
-                        .frame(width: Self.photoSize.scaled, height: Self.photoSize.scaled)
-                        .clipShape(RoundedRectangle(cornerRadius: 12.scaled))
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("기록 보기")
                     }
                 }
                 .padding(.horizontal, 20.scaled)
