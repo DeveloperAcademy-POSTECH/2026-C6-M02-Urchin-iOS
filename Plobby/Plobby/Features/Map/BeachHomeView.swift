@@ -23,33 +23,39 @@ struct BeachHomeView: View {
                 store.send(.backTapped)
             }
 
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    header
-                        .padding(.horizontal, 20)
-                        .padding(.top, 16)
+            GeometryReader { proxy in
+                ScrollView {
+                    VStack(alignment: .leading, spacing: 0) {
+                        header
+                            .padding(.horizontal, 20)
+                            .padding(.top, 16)
 
-                    Rectangle()
-                        .fill(Color(.gray200))
-                        .frame(height: 1)
-                        .padding(.horizontal, 8)
-                        .padding(.top, 24)
+                        Rectangle()
+                            .fill(Color(.gray200))
+                            .frame(height: 1)
+                            .padding(.horizontal, 8)
+                            .padding(.top, 24)
 
-                    recordSection
-                        .padding(.horizontal, 20)
-                        .padding(.top, 32)
+                        recordSection
+                            .padding(.horizontal, 20)
+                            .padding(.top, 32)
 
-                    guardianSection
-                        .padding(.top, 16)
+                        guardianSection(bottomInset: proxy.safeAreaInsets.bottom)
+                            .padding(.top, 16)
+                    }
+                    .frame(minHeight: proxy.size.height + proxy.safeAreaInsets.bottom, alignment: .top)
                 }
-                .padding(.bottom, 40)
+                .ignoresSafeArea(edges: .bottom)
             }
         }
         .background(Color(.gray0))
         .task {
             await store.send(.task).finish()
         }
-        .plobbyAlert($store.scope(state: \.alert, action: \.alert))
+        .plobbyAlert(store: store, state: \.alert, action: \.alert)
+        .navigationDestination(item: $store.scope(state: \.userHome, action: \.userHome)) { store in
+            UserHomeView(store: store)
+        }
     }
 }
 
@@ -151,13 +157,6 @@ private extension BeachHomeView {
                 }
 
                 Spacer()
-
-                // FIXME: 전체보기 동작이 정해지면 다시 표시 (심사 시 동작 없는 버튼으로 보이지 않게 숨김)
-                // Button("전체보기") {
-                //     store.send(.showAllTapped)
-                // }
-                // .plobbyFont(.helper)
-                // .foregroundStyle(Color(.textSecondary))
             }
 
             records
@@ -199,7 +198,7 @@ private extension BeachHomeView {
                 .padding(.vertical, 40)
 
         case .empty:
-            message("아직 활동 기록이 없어요")
+            message(store.filter == .all ? "아직 활동 기록이 없어요" : "선택한 활동의 기록이 아직 없어요")
 
         case .failed:
             message("기록을 불러오지 못했어요")
@@ -210,9 +209,7 @@ private extension BeachHomeView {
                     recordRow(record)
 
                     if record.id != store.visibleRecords.last?.id {
-                        Rectangle()
-                            .fill(Color(.gray200))
-                            .frame(height: 1)
+                        Divider()
                     }
                 }
             }
@@ -237,30 +234,22 @@ private extension BeachHomeView {
         }
     }
 
+    /// 마이의 기록 목록(`RecordListSection`)과 같은 형태예요. 다른 사람 기록도 섞여 있어서 작성자를 함께 보여줘요.
     func recordRow(_ record: BeachRecord) -> some View {
         Button {
             store.send(.recordTapped(record))
         } label: {
-            HStack(alignment: .top, spacing: 16) {
-                AsyncImage(url: record.coverPhotoURL) { image in
-                    image
-                        .resizable()
-                        .scaledToFill()
-                } placeholder: {
-                    Color(.gray50)
-                }
-                .frame(width: 108, height: 108)
-                .clipShape(RoundedRectangle(cornerRadius: 12))
-
-                VStack(alignment: .leading, spacing: 4) {
+            HStack(alignment: .top, spacing: 32) {
+                VStack(alignment: .leading, spacing: 0) {
                     Text(record.title)
-                        .plobbyFont(.cardTitle)
+                        .plobbyFont(.actionLabel)
                         .foregroundStyle(Color(.textPrimary))
                         .lineLimit(1)
 
-                    Text(record.startedAt.formatted(Self.dateStyle))
-                        .plobbyFont(.helper)
-                        .foregroundStyle(Color(.textSecondary))
+                    Text(record.startedAt.recordDateText)
+                        .plobbyFont(.metadata)
+                        .foregroundStyle(Color(.gray600))
+                        .padding(.top, 6)
 
                     Spacer(minLength: 0)
 
@@ -272,23 +261,30 @@ private extension BeachHomeView {
                             .foregroundStyle(Color(.textSecondary))
                             .lineLimit(1)
 
-                        Spacer(minLength: 0)
-
                         if record.likeCount > 0 {
                             HStack(spacing: 2) {
                                 Image(systemName: "heart")
-                                    .font(.system(size: 11))
-
                                 Text("\(record.likeCount)")
-                                    .plobbyFont(.metadata)
                             }
-                            .foregroundStyle(Color(.textSecondary))
+                            .plobbyFont(.metadata)
+                            .foregroundStyle(Color(.gray600))
                         }
                     }
                 }
-                .frame(height: 108)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+                CachedImage(url: record.coverPhotoURL) { image in
+                    image
+                        .resizable()
+                        .scaledToFill()
+                } placeholder: {
+                    Color(.gray50)
+                }
+                .frame(width: 108, height: 108)
+                .clipShape(RoundedRectangle(cornerRadius: 12))
             }
-            .padding(.vertical, 24)
+            .frame(height: 108)
+            .padding(.vertical, 16)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -301,12 +297,6 @@ private extension BeachHomeView {
             .frame(maxWidth: .infinity)
             .padding(.vertical, 40)
     }
-
-    static let dateStyle = Date.VerbatimFormatStyle(
-        format: "\(year: .defaultDigits).\(month: .twoDigits).\(day: .twoDigits)",
-        timeZone: .current,
-        calendar: .current
-    )
 }
 
 // MARK: - 해변을 지키는 사람들
@@ -314,10 +304,8 @@ private extension BeachHomeView {
 private extension BeachHomeView {
 
     @ViewBuilder
-    var guardianSection: some View {
+    func guardianSection(bottomInset: CGFloat) -> some View {
         if case let .loaded(summary) = store.summary, !summary.guardians.isEmpty {
-            let guardians = summary.guardians.prefix(BeachHomeFeature.guardianLimit)
-
             VStack(spacing: 24) {
                 VStack(spacing: 4) {
                     Image(systemName: "eyes")
@@ -330,25 +318,44 @@ private extension BeachHomeView {
                 }
 
                 FlowLayout(spacing: 8) {
-                    ForEach(guardians) { guardian in
-                        guardianChip(nickname: guardian.nickname, url: guardian.profileImageURL)
-                    }
-
-                    if summary.guardians.count > guardians.count {
-                        guardianChip(nickname: "외", url: nil)
+                    ForEach(summary.guardians) { guardian in
+                        guardianChip(
+                            nickname: guardian.isBlocked ? "차단한 회원" : guardian.nickname,
+                            url: guardian.profileImageURL,
+                            isBlocked: guardian.isBlocked
+                        )
+                        .onTapGesture {
+                            store.send(.guardianChipTapped(guardian))
+                        }
                     }
                 }
             }
             .frame(maxWidth: .infinity)
             .padding(.horizontal, 24)
-            .padding(.vertical, 32)
-            .background(Color(.gray50), in: RoundedRectangle(cornerRadius: 24))
+            .padding(.top, 32)
+            .padding(.bottom, 32 + bottomInset)
+            .frame(maxHeight: .infinity, alignment: .top)
+            .background(
+                Color(.gray50),
+                in: UnevenRoundedRectangle(topLeadingRadius: 24, topTrailingRadius: 24)
+            )
+        } else {
+            Color.clear
+                .frame(height: 24 + bottomInset)
         }
     }
 
-    func guardianChip(nickname: String, url: URL?) -> some View {
+    func guardianChip(
+        nickname: String,
+        url: URL?,
+        isBlocked: Bool
+    ) -> some View {
         HStack(spacing: 8) {
-            ProfileAvatar(url: url, size: 24)
+            if isBlocked {
+                blockedAvatar
+            } else {
+                ProfileAvatar(url: url, size: 24)
+            }
 
             Text(nickname)
                 .plobbyFont(.label)
@@ -364,6 +371,14 @@ private extension BeachHomeView {
                 .stroke(Color(.currentWarmBorder), lineWidth: 1)
         }
     }
+
+    var blockedAvatar: some View {
+        Image(systemName: "nosign")
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(Color(.gray400))
+            .frame(width: 24, height: 24)
+            .background(Color(.gray100), in: Circle())
+    }
 }
 
 // MARK: - ProfileAvatar
@@ -374,7 +389,7 @@ private struct ProfileAvatar: View {
     let size: CGFloat
 
     var body: some View {
-        AsyncImage(url: url) { image in
+        CachedImage(url: url) { image in
             image
                 .resizable()
                 .scaledToFill()
@@ -392,7 +407,6 @@ private struct ProfileAvatar: View {
 
 // MARK: - FlowLayout
 
-/// 가로로 채우다가 넘치면 다음 줄로 넘기는 칩 레이아웃
 private struct FlowLayout: Layout {
 
     let spacing: CGFloat

@@ -15,11 +15,11 @@ struct CollectionCardView: View {
 
     let store: StoreOf<CollectionCardFeature>
     var isActive = true
+    var isGuest = false
     var style: Style = .collection
 
     enum Style {
         case collection
-        /// 온보딩에서는 작은 카드에 맞춰 글자를 줄여요
         case onboarding
     }
 
@@ -28,10 +28,28 @@ struct CollectionCardView: View {
     var body: some View {
         FlipCard(
             angle: store.isFlipped ? 180 : 0,
-            front: front,
-            back: back
+            front: frontFace,
+            back: backFace
         )
         .animation(.easeInOut(duration: 0.6), value: store.isFlipped)
+    }
+
+    @ViewBuilder
+    private var frontFace: some View {
+        if isGuest {
+            guestFront
+        } else {
+            front
+        }
+    }
+
+    @ViewBuilder
+    private var backFace: some View {
+        if isGuest {
+            guestBack
+        } else {
+            back
+        }
     }
 }
 
@@ -76,6 +94,7 @@ private extension CollectionCardView {
                 }
         }
         .buttonStyle(.plain)
+        .guestTapAllowed()
     }
 }
 
@@ -107,12 +126,12 @@ private extension CollectionCardView {
                 .frame(width: 80.scaled, height: 80.scaled)
                 .padding(.bottom, 20.scaled)
 
-            Text("아직 수거 기록이 없어요")
+            Text("아직 주운 \(store.category.name)\(store.category.name.subjectParticle) 없어요")
                 .plobbyFont(.heading)
                 .foregroundStyle(Color(.gray0))
                 .padding(.bottom, 8.scaled)
 
-            Text("\(store.category.name)\(store.category.name.objectParticle) 수거한 활동을 기록하면\n이 카드에 차곡차곡 쌓여요.")
+            Text("\(store.category.name)\(store.category.name.objectParticle) 줍고 기록을 남기면\n이 카드에 차곡차곡 쌓여요")
                 .plobbyFont(.label)
                 .foregroundStyle(Color(.textDisabled))
         }
@@ -155,7 +174,9 @@ private extension CollectionCardView {
 private extension CollectionCardView {
     
     var back: some View {
-        let fact = store.category.collectionFact(count: store.collectedCount, nickname: store.nickname)
+        let fact = style == .onboarding
+            ? CollectionFact.onboarding
+            : store.category.collectionFact(count: store.collectedCount, nickname: store.nickname)
 
         return cardFace(
             VStack(spacing: 0) {
@@ -218,12 +239,11 @@ private extension CollectionCardView {
 
     var recordButton: some View {
         Button {
-            // 홈 기록하기처럼 시트 애니메이션 없이 팝업으로 띄워요
             var transaction = Transaction()
             transaction.disablesAnimations = true
             store.send(.recordButtonTapped, transaction: transaction)
         } label: {
-            Label("활동 기록하기", systemImage: "plus")
+            Label("기록하기", systemImage: "plus")
                 .plobbyFont(.label)
                 .foregroundStyle(Color(.gray0))
                 .frame(width: 128.scaled, height: 36.scaled)
@@ -239,5 +259,80 @@ private extension CollectionCardView {
             .fixedSize(horizontal: false, vertical: true)
             .padding(.bottom, 36.scaled)
             .padding(.horizontal, 16.scaled)
+    }
+}
+
+// MARK: - 비회원 카드
+
+private extension CollectionCardView {
+
+    var guestFront: some View {
+        guestFace(
+            title: "주운 쓰레기가\n종류별로 컬렉션에 쌓여요",
+            image: Image(store.category.collectionIllustrationName(isEmpty: false)),
+            imageWidth: 220,
+            description: "\(store.category.name)\(store.category.name.objectParticle) 줍고 첫 기록을 남겨보세요"
+        )
+    }
+
+    var guestBack: some View {
+        guestFace(
+            title: "기록을 남기면 확인할 수 있어요",
+            image: Image(.collectionCardGuestLocked),
+            imageWidth: 181.5,
+            description: "\(store.category.name)\(store.category.name.objectParticle) 줍고 첫 기록을 남겨보세요"
+        )
+    }
+
+    func guestFace(
+        title: String,
+        image: Image,
+        imageWidth: CGFloat,
+        description: String
+    ) -> some View {
+        cardFace(
+            VStack(spacing: 0) {
+                header
+
+                Text(title)
+                    .plobbyFont(.heading)
+                    .foregroundStyle(Color(.gray0))
+                    .padding(.top, 16.scaled)
+
+                Spacer(minLength: 16.scaled)
+
+                image
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: imageWidth.scaled)
+                    .accessibilityHidden(true)
+
+                Spacer(minLength: 16.scaled)
+
+                Text(description)
+                    .plobbyFont(.body)
+                    .foregroundStyle(Color(.gray0))
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(.horizontal, 16.scaled)
+
+                loginButton
+                    .padding(.top, 28.scaled)
+                    .padding(.bottom, 62.scaled)
+            }
+            .multilineTextAlignment(.center)
+        )
+    }
+
+    var loginButton: some View {
+        Button {
+            store.send(.recordButtonTapped)
+        } label: {
+            Text("로그인하기")
+                .plobbyFont(.label)
+                .foregroundStyle(Color(.gray0))
+                .frame(width: 141.scaled, height: 41.scaled)
+                .background(Color(.darkBGGreen), in: RoundedRectangle(cornerRadius: 8.scaled))
+        }
+        .buttonStyle(.plain)
     }
 }

@@ -11,6 +11,15 @@ struct CollectionFact: Equatable {
     let source: String
 }
 
+extension CollectionFact {
+
+    static let onboarding = CollectionFact(
+        title: "바다거북 25마리를\n지키는 데 힘을 보탰어요!",
+        description: "바다거북은 비닐을 해파리로 착각할 수 있어요\n플라스틱을 주운 덕분에\n바다가 조금 더 안전해졌어요",
+        source: "출처: NOAA 해양쓰레기 프로그램"
+    )
+}
+
 extension TrashCategory {
 
     func collectionIllustrationName(isEmpty: Bool) -> String {
@@ -33,8 +42,8 @@ extension TrashCategory {
     func collectionFact(count: Int, nickname: String?) -> CollectionFact {
         guard count > 0 else {
             return CollectionFact(
-                title: "아직 모은\n\(name) 쓰레기가 없어요",
-                description: "바다에서 \(name) 쓰레기를 주우면\n지켜낸 바다 생물 이야기를 볼 수 있어요.",
+                title: "아직 주운 \(name)\(name.subjectParticle) 없어요",
+                description: "\(name)\(name.objectParticle) 줍고 기록을 남기면\n바다 생물 이야기를 볼 수 있어요",
                 source: ""
             )
         }

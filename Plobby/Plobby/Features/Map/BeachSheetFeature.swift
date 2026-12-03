@@ -45,6 +45,7 @@ struct BeachSheetFeature {
         case favoriteResponse(Result<Void, any Error>, beach: Beach, isFavorite: Bool)
         case closeTapped
         case homeTapped
+        case photoTapped(recordID: UUID)
         case recordStartTapped
         case activityPicked(RecordType)
         case activityPickerDismissed
@@ -56,6 +57,7 @@ struct BeachSheetFeature {
         enum Delegate: Equatable {
             case closed
             case homeTapped(Beach)
+            case recordSelected(UUID)
             case recordStartTapped(Beach, RecordType)
             case loginRequired
             case favoriteChanged(isFavorite: Bool)
@@ -84,7 +86,7 @@ struct BeachSheetFeature {
                 state.content = .loading
                 return .run { [beachID = state.beach.id] send in
                     await send(.summaryResponse(Result {
-                        try await beachClient.fetchBeachRecords(beachID, nil).summary(photoLimit: Self.photoLimit)
+                        try await beachClient.fetchBeachSummary(beachID, Self.photoLimit)
                     }))
                 }
 
@@ -126,6 +128,11 @@ struct BeachSheetFeature {
 
             case .homeTapped:
                 return .send(.delegate(.homeTapped(state.beach)))
+
+            case let .photoTapped(recordID):
+                guard state.isMember else { return .send(.delegate(.loginRequired)) }
+
+                return .send(.delegate(.recordSelected(recordID)))
 
             case .recordStartTapped:
                 guard state.isMember else { return .send(.delegate(.loginRequired)) }

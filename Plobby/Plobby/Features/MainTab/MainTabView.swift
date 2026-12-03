@@ -28,11 +28,6 @@ struct MainTabView: View {
                         .toolbar(.hidden, for: .navigationBar)
                 }
                 .navigationDestination(
-                    item: $store.scope(state: \.home.notification, action: \.home.notification)
-                ) { store in
-                    NotificationView(store: store)
-                }
-                .navigationDestination(
                     item: $store.scope(state: \.home.goalList, action: \.home.goalList)
                 ) { store in
                     GoalListView(store: store)
@@ -45,13 +40,35 @@ struct MainTabView: View {
                 .navigationDestination(
                     item: $store.scope(state: \.collection.my, action: \.collection.my)
                 ) { store in
-                    myView(store: store)
+                    MyScreen(store: store)
                 }
         } destination: { store in
-            MapView.destination(store)
-                .toolbar(.hidden, for: .navigationBar)
+            // 마이는 프로필 수정·설정 등 이어지는 화면까지 붙은 `MyScreen`으로 그려요.
+            if case let .my(myStore) = store.case {
+                MyScreen(store: myStore)
+            } else {
+                MapView.destination(store)
+                    .toolbar(.hidden, for: .navigationBar)
+            }
         }
         .tint(.primary)
+        .overlay {
+            if let step = store.home.tutorialStep {
+                HomeTutorialOverlay(
+                    step: step,
+                    recordType: store.home.tutorialRecordType,
+                    frames: store.home.tutorialFrames,
+                    onAdvance: { store.send(.home(.tutorialAdvanced), animation: .easeInOut(duration: 0.25)) },
+                    onFinish: { store.send(.home(.tutorialFinished), animation: .easeInOut(duration: 0.25)) }
+                )
+                .transition(.opacity)
+            }
+        }
+        .background {
+            GuestTapInterceptor(isEnabled: isGuestTapIntercepted) {
+                store.send(.loginSheetPresentationChanged(true))
+            }
+        }
         .overlay {
             if store.isLoginSheetPresented {
                 Color.black.opacity(0.2)
@@ -73,7 +90,7 @@ struct MainTabView: View {
                 onBrowse: { store.send(.loginSheetPresentationChanged(false)) }
             )
         }
-        .plobbyAlert($store.scope(state: \.signIn.alert, action: \.signIn.alert))
+        .plobbyAlert(store: store, state: \.signIn.alert, action: \.signIn.alert)
     }
 }
 
@@ -81,8 +98,15 @@ struct MainTabView: View {
 
 private extension MainTabView {
 
+    var isGuestTapIntercepted: Bool {
+        store.membershipStatus == .guest
+            && !store.isLoginSheetPresented
+            && !store.signIn.isSigningIn
+            && store.signIn.alert == nil
+    }
+
     var tabView: some View {
-        TabView(selection: $store.selectedTab.sending(\.tabSelected)) {
+        TabView(selection: tabSelection) {
             Tab(value: .home) {
                 HomeView(store: store.scope(state: \.home, action: \.home))
             } label: {
@@ -103,43 +127,26 @@ private extension MainTabView {
         }
     }
 
+    var tabSelection: Binding<MainTab> {
+        Binding(
+            get: { store.selectedTab },
+            set: { tab in
+                UIView.performWithoutAnimation {
+                    UIApplication.shared.sendAction(
+                        #selector(UIResponder.resignFirstResponder),
+                        to: nil,
+                        from: nil,
+                        for: nil
+                    )
+                }
+                store.send(.tabSelected(tab))
+            }
+        )
+    }
+
     func tabLabel(_ title: String, icon: String, tab: MainTab) -> some View {
         Label(title, systemImage: store.selectedTab == tab ? "\(icon).fill" : icon)
             .environment(\.symbolVariants, .none)
     }
-
-    func myView(store: StoreOf<MyFeature>) -> some View {
-        @Bindable var store = store
-
-        return MyView(store: store)
-            .toolbar(.hidden, for: .navigationBar)
-            .navigationDestination(
-                item: $store.scope(state: \.profileEdit, action: \.profileEdit)
-            ) { store in
-                ProfileEditView(store: store)
-            }
-            .navigationDestination(
-                item: $store.scope(state: \.settings, action: \.settings)
-            ) { store in
-                SettingsView(store: store)
-            }
-            .navigationDestination(
-                item: $store.scope(state: \.recordDetail, action: \.recordDetail)
-            ) { store in
-                RecordDetailView(store: store)
-                    .toolbar(.hidden, for: .navigationBar)
-            }
-            .navigationDestination(
-                item: $store.scope(state: \.beachHome, action: \.beachHome)
-            ) { beachHomeStore in
-                BeachHomeView(store: beachHomeStore)
-                    .toolbar(.hidden, for: .navigationBar)
-                    .navigationDestination(
-                        item: $store.scope(state: \.beachRecordDetail, action: \.beachRecordDetail)
-                    ) { store in
-                        RecordDetailView(store: store)
-                            .toolbar(.hidden, for: .navigationBar)
-                    }
-            }
-    }
 }
+

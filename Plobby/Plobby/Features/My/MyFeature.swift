@@ -12,25 +12,38 @@ import ComposableArchitecture
 @Reducer
 struct MyFeature {
 
-    // MARK: - State
+    // MARK: - State 
 
     @ObservableState
     struct State: Equatable {
         @Shared(.membershipStatus) var membershipStatus
         @Shared(.favoriteBeaches) var favoriteBeaches
-        var profile: Profile?
+        @Shared(.myProfile) var profile
         var savedProfileImage: Data?
-        var records: [RecordSummary] = []
+        @Shared(.myRecords) var loadedRecords
         var recordFilter: RecordFilter = .all
         var removedFavoriteBeach: RemovedFavoriteBeach?
+        var hasUnreadNotification = false
         var toast = ToastFeature.State()
         @Presents var profileEdit: ProfileEditFeature.State?
         @Presents var settings: SettingsFeature.State?
+        @Presents var notification: NotificationFeature.State?
         @Presents var recordDetail: RecordDetailFeature.State?
+        @Presents var recordMenu: RecordMenuFeature.State?
         @Presents var beachHome: BeachHomeFeature.State?
-        /// 해변 홈에서 연 기록 상세예요. 마이 목록에서 연 상세와 화면 단계가 달라서 따로 둬요.
         @Presents var beachRecordDetail: RecordDetailFeature.State?
         @Presents var favoriteBeachAdd: FavoriteBeachAddFeature.State?
+
+        var records: [RecordSummary] {
+            loadedRecords ?? []
+        }
+
+        /// 기록을 한 번도 받지 못한 채로 마지막 요청이 실패했어요. 빈 기록과 구분해서 "불러오지 못했어요"를 보여줘요.
+        var isRecordsFetchFailed = false
+
+        var isLoadingRecords: Bool {
+            isMember && loadedRecords == nil && !isRecordsFetchFailed
+        }
 
         var filteredRecords: [RecordSummary] {
             guard let recordType = recordFilter.recordType else { return records }
@@ -57,7 +70,6 @@ struct MyFeature {
         }
     }
 
-    /// 되돌리기를 누르면 원래 자리로 돌려놓기 위해 해제한 위치를 함께 둬요.
     struct RemovedFavoriteBeach: Equatable {
         let beach: Beach
         let index: Int
@@ -70,19 +82,25 @@ struct MyFeature {
         case profileResponse(Result<Profile?, any Error>)
         case favoriteBeachesResponse(Result<[Beach], any Error>)
         case recordsResponse(Result<[RecordSummary], any Error>)
+        case unreadNotificationResponse(Result<Bool, any Error>)
         case profileEditButtonTapped
         case settingsButtonTapped
+        case notificationButtonTapped
         case favoriteBeachAddButtonTapped
         case favoriteBeachTapped(Beach)
         case favoriteBeachUnfavoriteButtonTapped(Beach)
         case favoriteBeachUndoButtonTapped
         case favoriteBeachRequestFailed(Beach, isFavorite: Bool)
         case recordFilterChanged(RecordFilter)
+        case recordsRetryTapped
         case recordTapped(RecordSummary.ID)
+        case recordMenuSelected(RecordSummary, RecordMenuFeature.Menu)
         case recordStartButtonTapped
         case profileEdit(PresentationAction<ProfileEditFeature.Action>)
         case settings(PresentationAction<SettingsFeature.Action>)
+        case notification(PresentationAction<NotificationFeature.Action>)
         case recordDetail(PresentationAction<RecordDetailFeature.Action>)
+        case recordMenu(PresentationAction<RecordMenuFeature.Action>)
         case beachHome(PresentationAction<BeachHomeFeature.Action>)
         case beachRecordDetail(PresentationAction<RecordDetailFeature.Action>)
         case favoriteBeachAdd(PresentationAction<FavoriteBeachAddFeature.Action>)
@@ -92,6 +110,7 @@ struct MyFeature {
         enum Delegate {
             case loginRequired
             case signedOut
+            case homeRequested
         }
     }
 
@@ -100,6 +119,7 @@ struct MyFeature {
     @Dependency(\.userClient) var userClient
     @Dependency(\.beachClient) var beachClient
     @Dependency(\.recordClient) var recordClient
+    @Dependency(\.notificationClient) var notificationClient
 
     // MARK: - Body
 
@@ -108,6 +128,19 @@ struct MyFeature {
             ToastFeature()
         }
 
+        core
+            .ifLet(\.$beachHome, action: \.beachHome) {
+                BeachHomeFeature()
+            }
+            .ifLet(\.$beachRecordDetail, action: \.beachRecordDetail) {
+                RecordDetailFeature()
+            }
+            .ifLet(\.$favoriteBeachAdd, action: \.favoriteBeachAdd) {
+                FavoriteBeachAddFeature()
+            }
+    }
+
+    private var core: some Reducer<State, Action> {
         Reduce { state, action in
             switch action {
             case .onAppear:
@@ -116,11 +149,12 @@ struct MyFeature {
                 return .merge(
                     fetchMyProfile(),
                     fetchFavoriteBeaches(),
-                    fetchRecords(userID: user.id)
+                    fetchRecords(userID: user.id, state: &state),
+                    fetchHasUnreadNotification()
                 )
 
             case let .profileResponse(.success(profile)):
-                state.profile = profile
+                state.$profile.withLock { $0 = profile }
                 return .none
 
             case let .favoriteBeachesResponse(.success(beaches)):
@@ -128,17 +162,33 @@ struct MyFeature {
                 return .none
 
             case let .recordsResponse(.success(records)):
-                state.records = records
+                state.$loadedRecords.withLock { $0 = records }
+                state.isRecordsFetchFailed = false
+                return .none
+
+            case let .unreadNotificationResponse(.success(hasUnread)):
+                state.hasUnreadNotification = hasUnread
+                return .none
+
+            case let .recordsResponse(.failure(error)):
+                PlobbyLogger.error(error)
+                state.isRecordsFetchFailed = true
                 return .none
 
             case let .profileResponse(.failure(error)),
                  let .favoriteBeachesResponse(.failure(error)),
-                 let .recordsResponse(.failure(error)):
+                 let .unreadNotificationResponse(.failure(error)):
                 PlobbyLogger.error(error)
                 return .none
 
+            case .recordsRetryTapped:
+                guard case let .member(user) = state.membershipStatus else { return .none }
+
+                return fetchRecords(userID: user.id, state: &state)
+
             case .favoriteBeachAddButtonTapped:
                 guard state.isMember else { return .send(.delegate(.loginRequired)) }
+                guard !state.isFavoriteBeachLimitReached else { return .send(.toast(.show(.favoriteBeachLimitReached))) }
 
                 state.favoriteBeachAdd = FavoriteBeachAddFeature.State()
                 return .none
@@ -181,7 +231,27 @@ struct MyFeature {
                 return .none
 
             case let .recordTapped(recordID):
-                state.recordDetail = RecordDetailFeature.State(recordID: recordID)
+                state.recordDetail = RecordDetailFeature.State(recordID: recordID, myProfileTap: .returnsToMy)
+                return .none
+
+            case let .recordMenuSelected(record, menu):
+                state.recordMenu = RecordMenuFeature.State(record: record)
+                return .send(.recordMenu(.presented(.menuSelected(menu))))
+
+            case .recordMenu(.presented(.delegate(.updated))):
+                state.recordMenu = nil
+
+                guard case let .member(user) = state.membershipStatus else { return .none }
+
+                return fetchRecords(userID: user.id, state: &state)
+
+            case let .recordMenu(.presented(.delegate(.deleted(recordID)))):
+                state.recordMenu = nil
+                state.$loadedRecords.withLock { $0?.removeAll { $0.id == recordID } }
+                return .none
+
+            case .recordMenu(.presented(.delegate(.blocked))):
+                state.recordMenu = nil
                 return .none
 
             case .profileEditButtonTapped:
@@ -201,12 +271,28 @@ struct MyFeature {
                 state.settings = SettingsFeature.State()
                 return .none
 
-            // 비회원에게만 보이는 버튼이라 로그인 시트를 띄워요
+            case .notificationButtonTapped:
+                state.notification = NotificationFeature.State()
+                return .none
+
+            case .notification(.presented(.delegate(.homeRequested))):
+                state.notification = nil
+                return .send(.delegate(.homeRequested))
+
+            case .notification(.presented(.delegate(.myRequested))):
+                state.notification = nil
+                return .none
+
+            case .notification(.presented(.delegate(.settingsRequested))):
+                state.notification = nil
+                state.settings = SettingsFeature.State()
+                return .none
+
             case .recordStartButtonTapped:
                 return .send(.delegate(.loginRequired))
 
             case let .profileEdit(.presented(.delegate(.saved(profile, profileImage)))):
-                state.profile = profile
+                state.$profile.withLock { $0 = profile }
 
                 if let profileImage {
                     state.savedProfileImage = profileImage
@@ -222,32 +308,42 @@ struct MyFeature {
 
                 guard case let .member(user) = state.membershipStatus else { return .none }
 
-                return fetchRecords(userID: user.id)
+                return fetchRecords(userID: user.id, state: &state)
+
+            // 마이에서 연 내 기록이라, 상세를 닫으면 바로 마이 화면이에요.
+            case .recordDetail(.presented(.delegate(.myProfileRequested))):
+                state.recordDetail = nil
+                return .none
 
             case let .recordDetail(.presented(.delegate(.deleted(recordID)))):
                 state.recordDetail = nil
-                state.records.removeAll { $0.id == recordID }
+                state.$loadedRecords.withLock { $0?.removeAll { $0.id == recordID } }
                 return .none
 
             case let .beachHome(.presented(.delegate(.recordSelected(record)))):
-                state.beachRecordDetail = RecordDetailFeature.State(recordID: record.id)
+                state.beachRecordDetail = RecordDetailFeature.State(recordID: record.id, myProfileTap: .returnsToMy)
                 return .none
 
-            case .beachRecordDetail(.presented(.delegate(.closed))),
-                 .beachRecordDetail(.presented(.delegate(.deleted))):
+            case .beachRecordDetail(.presented(.delegate(.closed))):
                 state.beachRecordDetail = nil
                 return .none
 
-            case let .beachRecordDetail(.presented(.delegate(.reported(recordID)))):
+            case .beachRecordDetail(.presented(.delegate(.myProfileRequested))):
                 state.beachRecordDetail = nil
-                return .send(.beachHome(.presented(.recordHidden(recordID))))
+                state.beachHome = nil
+                return .none
+
+            case let .beachRecordDetail(.presented(.delegate(.deleted(recordID)))):
+                state.beachRecordDetail = nil
+                state.$loadedRecords.withLock { $0?.removeAll { $0.id == recordID } }
+                return .send(.beachHome(.presented(.recordRemoved(recordID))))
 
             case let .beachRecordDetail(.presented(.delegate(.blocked(userID)))):
                 state.beachRecordDetail = nil
                 return .send(.beachHome(.presented(.userBlocked(userID))))
 
-            case .profileEdit, .settings, .recordDetail, .beachHome, .beachRecordDetail, .favoriteBeachAdd, .toast,
-                 .delegate:
+            case .profileEdit, .settings, .notification, .recordDetail, .recordMenu, .beachHome, .beachRecordDetail,
+                 .favoriteBeachAdd, .toast, .delegate:
                 return .none
             }
         }
@@ -257,17 +353,14 @@ struct MyFeature {
         .ifLet(\.$settings, action: \.settings) {
             SettingsFeature()
         }
+        .ifLet(\.$notification, action: \.notification) {
+            NotificationFeature()
+        }
         .ifLet(\.$recordDetail, action: \.recordDetail) {
             RecordDetailFeature()
         }
-        .ifLet(\.$beachHome, action: \.beachHome) {
-            BeachHomeFeature()
-        }
-        .ifLet(\.$beachRecordDetail, action: \.beachRecordDetail) {
-            RecordDetailFeature()
-        }
-        .ifLet(\.$favoriteBeachAdd, action: \.favoriteBeachAdd) {
-            FavoriteBeachAddFeature()
+        .ifLet(\.$recordMenu, action: \.recordMenu) {
+            RecordMenuFeature()
         }
     }
 }
@@ -288,9 +381,17 @@ extension MyFeature {
         }
     }
 
-    private func fetchRecords(userID: UUID) -> Effect<Action> {
-        .run { send in
+    /// 다시 요청할 때는 실패 표시를 지워서, 받는 동안 로딩 표시가 나오게 해요.
+    private func fetchRecords(userID: UUID, state: inout State) -> Effect<Action> {
+        state.isRecordsFetchFailed = false
+        return .run { send in
             await send(.recordsResponse(Result { try await recordClient.fetchUserRecords(userID) }))
+        }
+    }
+
+    private func fetchHasUnreadNotification() -> Effect<Action> {
+        .run { send in
+            await send(.unreadNotificationResponse(Result { try await notificationClient.fetchHasUnread() }))
         }
     }
 

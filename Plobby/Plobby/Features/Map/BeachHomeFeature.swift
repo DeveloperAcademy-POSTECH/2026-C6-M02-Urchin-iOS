@@ -24,6 +24,7 @@ struct BeachHomeFeature {
         var visibleRecordCount = BeachHomeFeature.initialRecordCount
         @Shared(.favoriteBeaches) var favoriteBeaches
         @Shared(.membershipStatus) var membershipStatus
+        @Presents var userHome: UserHomeFeature.State?
         @Presents var alert: AlertState<Action.Alert>?
 
         init(beach: Beach) {
@@ -36,6 +37,10 @@ struct BeachHomeFeature {
 
         var isMember: Bool {
             if case .member = membershipStatus { true } else { false }
+        }
+
+        var currentUserID: UUID? {
+            if case let .member(user) = membershipStatus { user.id } else { nil }
         }
 
         var sortedRecords: [BeachRecord] {
@@ -71,11 +76,13 @@ struct BeachHomeFeature {
         case moreRecordsTapped
         case showAllTapped
         case recordTapped(BeachRecord)
-        /// 신고한 기록을 목록에서 빼요.
-        case recordHidden(UUID)
+        /// 지운 기록을 목록에서 빼요.
+        case recordRemoved(UUID)
         /// 차단한 사용자의 기록을 목록에서 모두 빼요.
         case userBlocked(UUID)
+        case guardianChipTapped(BeachSummary.Guardian)
         case backTapped
+        case userHome(PresentationAction<UserHomeFeature.Action>)
         case alert(PresentationAction<Alert>)
         case delegate(Delegate)
 
@@ -83,6 +90,7 @@ struct BeachHomeFeature {
 
         enum Delegate: Equatable {
             case recordSelected(BeachRecord)
+            case myProfileRequested
         }
     }
 
@@ -178,19 +186,36 @@ struct BeachHomeFeature {
             case let .recordTapped(record):
                 return .send(.delegate(.recordSelected(record)))
 
-            // 목록에서 바로 빼고, 요약은 숨긴 기록을 뺀 기준으로 다시 불러와요.
-            case let .recordHidden(recordID):
+            // 목록에서 바로 빼고, 요약을 다시 불러와요.
+            case let .recordRemoved(recordID):
                 return removeRecords(where: { $0.id == recordID }, state: &state)
 
             case let .userBlocked(userID):
                 return removeRecords(where: { $0.userID == userID }, state: &state)
 
+            case let .guardianChipTapped(guardian):
+                guard !guardian.isBlocked else { return .none }
+
+                if guardian.id == state.currentUserID {
+                    return .send(.delegate(.myProfileRequested))
+                }
+
+                state.userHome = UserHomeFeature.State(
+                    userID: guardian.id,
+                    nickname: guardian.nickname,
+                    profileImageURL: guardian.profileImageURL
+                )
+                return .none
+
             case .backTapped:
                 return .run { _ in await dismiss() }
 
-            case .alert, .delegate:
+            case .userHome, .alert, .delegate:
                 return .none
             }
+        }
+        .ifLet(\.$userHome, action: \.userHome) {
+            UserHomeFeature()
         }
         .ifLet(\.$alert, action: \.alert)
     }
@@ -211,7 +236,7 @@ extension BeachHomeFeature {
     private func fetchSummary(beachID: UUID) -> Effect<Action> {
         .run { send in
             await send(.summaryResponse(Result {
-                try await beachClient.fetchBeachRecords(beachID, nil).summary(photoLimit: 0)
+                try await beachClient.fetchBeachSummary(beachID, 0)
             }))
         }
     }
@@ -233,28 +258,6 @@ enum LoadState<Value: Equatable>: Equatable {
     case loaded(Value)
     case empty
     case failed
-}
-
-enum RecordFilter: Equatable, CaseIterable {
-    case all
-    case plobbing
-    case plogging
-
-    var title: String {
-        switch self {
-        case .all: "전체"
-        case .plobbing: RecordType.plobbing.name
-        case .plogging: RecordType.plogging.name
-        }
-    }
-
-    var recordType: RecordType? {
-        switch self {
-        case .all: nil
-        case .plobbing: .plobbing
-        case .plogging: .plogging
-        }
-    }
 }
 
 enum SortOption: Equatable, CaseIterable {

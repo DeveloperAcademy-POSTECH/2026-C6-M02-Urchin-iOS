@@ -39,7 +39,7 @@ struct RecordFormView: View {
                     .presentationDragIndicator(.visible)
                     .presentationCornerRadius(20)
             }
-            .plobbyAlert($store.scope(state: \.destination?.alert, action: \.destination.alert))
+            .plobbyAlert(store: store, state: \.destination?.alert, action: \.destination.alert)
     }
 }
 
@@ -193,7 +193,7 @@ private extension RecordFormView {
             VStack(alignment: .leading, spacing: 0) {
                 sectionTitle("사진 *")
 
-                Text("사진을 \(maxPhotoCount)장까지 추가할 수 있어요")
+                Text("사진은 \(maxPhotoCount)장까지 추가할 수 있어요")
                     .plobbyFont(.helper)
                     .foregroundStyle(Color(.textSecondary))
             }
@@ -208,6 +208,11 @@ private extension RecordFormView {
                 }
             }
             .scrollClipDisabled()
+
+            if store.isPhotoErrorVisible {
+                errorText("사진을 1장 이상 추가해 주세요.")
+                    .padding(.top, -8.scaled)
+            }
         }
     }
 
@@ -221,7 +226,6 @@ private extension RecordFormView {
                     .foregroundStyle(Color(.textTertiary))
                     .frame(width: 24.scaled, height: 24.scaled)
 
-                // 사진을 고르기 전에는 카메라 아이콘만 보여줘요.
                 if !store.photos.isEmpty {
                     Text("\(photoCountText)/\(maxPhotoCount)")
                         .foregroundStyle(Color(.gray600))
@@ -231,7 +235,7 @@ private extension RecordFormView {
             .frame(width: 100.scaled, height: 100.scaled)
             .background(Color(.gray50), in: RoundedRectangle(cornerRadius: 8.scaled))
         }
-        .disabled(store.photos.count >= maxPhotoCount)
+        .disabled(!store.canOpenPhotoPicker)
         .accessibilityLabel("사진 추가, \(store.photos.count)/\(maxPhotoCount)")
     }
 
@@ -241,26 +245,32 @@ private extension RecordFormView {
     }
 
     func photoThumbnail(_ photo: RecordPhoto, isRepresentative: Bool) -> some View {
-        photoImage(photo)
-            .overlay(alignment: .bottom) {
-                representativeLabel(isRepresentative: isRepresentative)
-            }
-            .clipShape(RoundedRectangle(cornerRadius: 8.scaled))
+        photoCard(photo, isRepresentative: isRepresentative)
             .overlay(alignment: .topTrailing) {
                 photoDeleteButton(photo.id)
             }
             .onDrag {
                 NSItemProvider(object: photo.id as NSString)
+            } preview: {
+                photoCard(photo, isRepresentative: isRepresentative)
             }
             .onDrop(of: [.text], delegate: PhotoDropDelegate { sourceID in
                 store.send(.photoMoved(sourceID, to: photo.id), animation: .default)
             })
     }
 
+    func photoCard(_ photo: RecordPhoto, isRepresentative: Bool) -> some View {
+        photoImage(photo)
+            .overlay(alignment: .bottom) {
+                representativeLabel(isRepresentative: isRepresentative)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: 8.scaled))
+    }
+
     @ViewBuilder
     func representativeLabel(isRepresentative: Bool) -> some View {
         if isRepresentative {
-            Text("대표사진")
+            Text("대표 사진")
                 .font(.custom(PretendardWeight.medium.rawValue, fixedSize: 11.scaled))
                 .foregroundStyle(Color(.gray0))
                 .frame(maxWidth: .infinity)
@@ -282,7 +292,7 @@ private extension RecordFormView {
             PhotoThumbnailView(assetID: asset.id, size: size)
             
         case let .remote(_, url):
-            AsyncImage(url: url) { image in
+            CachedImage(url: url) { image in
                 image
                     .resizable()
                     .scaledToFill()
@@ -355,7 +365,7 @@ private extension RecordFormView {
                         .foregroundStyle(Color(.textSecondary))
                         .frame(width: 24.scaled, height: 24.scaled)
 
-                    Text(store.beach?.name ?? "장소 선택")
+                    Text(store.beach?.name ?? "활동 장소 선택")
                         .plobbyFont(.body)
                         .foregroundStyle(store.beach == nil ? Color(.textSecondary) : Color(.textPrimary))
 
@@ -374,7 +384,7 @@ private extension RecordFormView {
             .buttonStyle(.plain)
 
             if store.isLocationErrorVisible {
-                errorText("활동한 해변을 선택해주세요.")
+                errorText("활동한 해변을 선택해 주세요")
                     .padding(.top, -8.scaled)
             }
         }
@@ -500,7 +510,10 @@ private extension RecordFormView {
                 totalWeightRow
             }
 
-            if let error = store.totalWeightError {
+            if store.isTrashErrorVisible {
+                errorText("주운 쓰레기를 선택해 주세요")
+                    .padding(.top, -12.scaled)
+            } else if let error = store.totalWeightError {
                 errorText(error)
                     .padding(.top, -12.scaled)
             }
@@ -531,7 +544,7 @@ private extension RecordFormView {
 
     var totalWeightRow: some View {
         HStack(spacing: 8.scaled) {
-            optionalTitle("총무게")
+            optionalTitle("총 무게")
                 .frame(maxWidth: .infinity, alignment: .leading)
 
             unitInputBox("예: 30", text: $store.totalWeightText, unit: "kg")
@@ -572,7 +585,7 @@ private extension RecordFormView {
             .formFieldBorder(isError: store.isMemoErrorVisible || store.isMemoOverLimit)
 
             if store.isMemoErrorVisible {
-                errorText("활동 메모를 입력해 주세요")
+                errorText("활동 메모를 입력해 주세요.")
                     .padding(.top, -12.scaled)
             } else if store.isMemoOverLimit {
                 errorText("메모는 \(RecordMemo.maximumLength)자까지 입력할 수 있어요.")
@@ -654,7 +667,6 @@ private extension RecordFormView {
         }
     }
 
-    /// "최대 수심 (선택)"처럼 선택 항목 표시를 흐리게 붙여요.
     func optionalTitle(_ title: String) -> some View {
         Text("\(title) \(Text("(선택)").foregroundStyle(Color(.textSecondary)))")
             .plobbyFont(.body)
@@ -678,7 +690,7 @@ private extension RecordFormView {
         text: Binding<String>,
         unit: String
     ) -> some View {
-        HStack(spacing: 8.scaled) {
+        HStack(spacing: 2.scaled) {
             TextField(
                 "",
                 text: text,

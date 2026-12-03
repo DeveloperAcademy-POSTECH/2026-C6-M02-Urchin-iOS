@@ -43,18 +43,16 @@ struct RecordRewardView: View {
                 summary
                     .opacity(isSummaryVisible ? 1 : 0)
             }
-            .overlay(alignment: .bottom) {
-                PlobbyButton(text: "다음", style: .highlight) {
-                    store.send(.nextButtonTapped)
-                }
-                .padding(.horizontal, 20.scaled)
-                .opacity(isSummaryVisible ? 1 : 0)
-                .allowsHitTesting(isSummaryVisible)
+            .overlay(alignment: .bottomTrailing) {
+                detailButton
+                    .padding(.trailing, 20.scaled)
+                    .opacity(isSummaryVisible ? 1 : 0)
+                    .allowsHitTesting(isSummaryVisible)
             }
             .onAppear {
                 store.send(.onAppear)
 
-                withAnimation(.easeInOut(duration: 0.5).delay(0.3)) {
+                withAnimation(.easeOut(duration: 0.35)) {
                     isSummaryVisible = true
                 }
 
@@ -71,6 +69,25 @@ struct RecordRewardView: View {
 // MARK: - Subviews
 
 extension RecordRewardView {
+
+    private var detailButton: some View {
+        Button {
+            store.send(.nextButtonTapped)
+        } label: {
+            HStack(spacing: 4.scaled) {
+                Text("기록 상세 보기")
+                    .plobbyFont(.labelSelected)
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12.scaled, weight: .semibold))
+            }
+            .foregroundStyle(Color(.gray0))
+            .padding(.horizontal, 16.scaled)
+            .frame(height: 40.scaled)
+            .background(Color(.darkBGGreen), in: Capsule())
+        }
+        .buttonStyle(.plain)
+    }
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -93,7 +110,7 @@ extension RecordRewardView {
                 }
 
                 if let weightKg = store.weightKg {
-                    metric(value: weightKg.formatted(), unit: "kg", title: "총무게")
+                    metric(value: weightKg.formatted(), unit: "kg", title: "총 무게")
                 }
             }
             .padding(.top, 24.scaled)
@@ -113,7 +130,7 @@ extension RecordRewardView {
                 .frame(width: 290.scaled, height: 1)
                 .padding(.top, 12.scaled)
 
-            Text("공통 목표")
+            Text("공동 목표")
                 .plobbyFont(.helper)
                 .foregroundStyle(Color(.gray0))
                 .opacity(0.72)

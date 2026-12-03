@@ -45,7 +45,7 @@ struct SearchBeachView: View {
         .onAppear {
             isSearchFocused = true
         }
-        .plobbyAlert($store.scope(state: \.alert, action: \.alert))
+        .plobbyAlert(store: store, state: \.alert, action: \.alert)
     }
 }
 
@@ -80,7 +80,7 @@ private extension SearchBeachView {
         TextField(
             "",
             text: $store.query,
-            prompt: Text(SearchBarPlaceholder.beachOrResort)
+            prompt: Text("해변·해수욕장 이름으로 검색")
                 .foregroundStyle(Color(.textSecondary))
         )
         .focused($isSearchFocused)
@@ -209,9 +209,12 @@ private extension SearchBeachView {
                     }
                     .buttonStyle(.plain)
                     .overlay(alignment: .bottom) {
-                        Rectangle()
-                            .fill(Color(.gray200))
-                            .frame(height: 1)
+                        // 구분선은 결과 사이에만 그어요. 마지막 결과 아래에는 긋지 않아요.
+                        if result.id != results.last?.id {
+                            Rectangle()
+                                .fill(Color(.gray200))
+                                .frame(height: 1)
+                        }
                     }
                 }
             }
@@ -222,7 +225,7 @@ private extension SearchBeachView {
                     .plobbyFont(.body)
                     .foregroundStyle(Color(.textPrimary))
 
-                Text("해변이나 해수욕장 이름으로 다시 검색해주세요")
+                Text("다른 해변 이름으로 검색해 주세요")
                     .plobbyFont(.helper)
                     .foregroundStyle(Color(.textSecondary))
             }
