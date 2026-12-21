@@ -9,7 +9,7 @@ Plobby와 함께라면 나의 작은 줍기가 모두의 깨끗한 바다로 이
 
 <br>
 
-# Screenshot
+<!-- # Screenshot
 ### 기록하기
 | 활동 선택 | 기록 작성 | 쓰레기 모으기 | 리워드 |
 | :---: | :---: | :---: | :---: |
@@ -25,7 +25,7 @@ Plobby와 함께라면 나의 작은 줍기가 모두의 깨끗한 바다로 이
 | :---: | :---: | :---: |
 | <img src="" width="200"> | <img src="" width="200"> | <img src="" width="200"> |
 
-<br>
+<br> -->
 
 # Tech Stack
 | Category | Tools & Technologies |
